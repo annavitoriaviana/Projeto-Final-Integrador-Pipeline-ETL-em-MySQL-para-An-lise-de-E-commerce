@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard do Pipeline ETL - Análise de E-commerce Olist</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: A single-page dashboard design was chosen to provide a seamless user experience. The structure includes a top navigation bar for quick scrolling to key sections: 'Visão Geral', 'Metodologia ETL', and 'Análises de Negócio'. This non-linear approach allows users to directly access the information they are most interested in. The 'Metodologia' section uses an interactive flowchart to make the complex ETL process digestible, and now includes the exact SQL scripts used for each phase (E, T, L, A). The 'Análises' section uses a grid of interactive charts, allowing users to explore the key findings of the report dynamically. This structure prioritizes user engagement and clarity over the linear format of the original report. -->
+    <!-- Visualization & Content Choices: 
+        - ETL Process: Report Info -> ETL Steps (E, T, L, A). Goal -> Explain a complex technical flow and display implementation code. Viz/Presentation -> Interactive HTML/CSS flowchart with code display. Interaction -> Click to expand details AND show corresponding SQL code. Justification -> Breaks down the process into manageable parts, making the technical work transparent. Library/Method -> Vanilla JS with Tailwind CSS.
+        - Star Schema: Report Info -> DW Model. Goal -> Illustrate database structure. Viz/Presentation -> HTML/CSS diagram. Justification -> A visual representation is much clearer than a textual description of table relationships. Library/Method -> Tailwind CSS.
+        - Top 10 Products: Report Info -> Top selling product categories. Goal -> Compare quantities. Viz/Presentation -> Horizontal Bar Chart. Interaction -> Hover tooltips for exact numbers. Justification -> Best for comparing categorical data with long labels. Library/Method -> Chart.js (Canvas).
+        - Delivery Time by State: Report Info -> Average delivery time per state. Goal -> Compare a metric across regions. Viz/Presentation -> Vertical Bar Chart. Interaction -> Sortable data (ASC/DESC). Justification -> Clearly shows performance variations and allows user-driven analysis. Library/Method -> Chart.js (Canvas).
+        - Revenue by Seller: Report Info -> Top 20 sellers by revenue. Goal -> Rank entities. Viz/Presentation -> Horizontal Bar Chart. Interaction -> Hover tooltips. Justification -> Effectively displays ranking and magnitude of difference. Library/Method -> Chart.js (Canvas).
+        - Review Score by Category: Report Info -> Average review score per category. Goal -> Compare quality scores. Viz/Presentation -> Horizontal Bar Chart with conditional coloring. Interaction -> Hover tooltips. Justification -> Visual cues (colors) help quickly identify high/low performers. Library/Method -> Chart.js (Canvas).
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f7f4;
+            color: #3f3c3a;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 50vh;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 450px;
+            }
+        }
+        .nav-link {
+            transition: color 0.3s ease, border-bottom-color 0.3s ease;
+        }
+        .nav-link:hover {
+            color: #c86a2d;
+        }
+        .active-link {
+            color: #c86a2d;
+            border-bottom-color: #c86a2d;
+        }
+        .etl-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .etl-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .btn-sort {
+            background-color: #edeae7;
+            color: #3f3c3a;
+            transition: background-color 0.3s ease;
+        }
+        .btn-sort.active, .btn-sort:hover {
+            background-color: #c86a2d;
+            color: #ffffff;
+        }
+        .sql-code {
+            background-color: #272c35;
+            color: #f8f7f4;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            font-family: monospace;
+            font-size: 0.85rem;
+            white-space: pre;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white/80 backdrop-blur-md sticky top-0 z-50 shadow-sm">
+        <nav class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <h1 class="text-xl md:text-2xl font-bold text-gray-800">Dashboard de Análise de E-commerce</h1>
+            <div class="hidden md:flex items-center space-x-8">
+                <a href="#overview" class="nav-link text-gray-600 font-medium border-b-2 border-transparent pb-1">Visão Geral</a>
+                <a href="#methodology" class="nav-link text-gray-600 font-medium border-b-2 border-transparent pb-1">Metodologia ETL</a>
+                <a href="#analysis" class="nav-link text-gray-600 font-medium border-b-2 border-transparent pb-1">Análises de Negócio</a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container mx-auto px-6 py-8 md:py-12">
+        
+        <section id="overview" class="scroll-mt-24 mb-16">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">Pipeline ETL para Análise de E-commerce (Olist)</h2>
+                <p class="text-lg text-gray-600 max-w-3xl mx-auto">Uma análise interativa do projeto de consolidação de dados de um grande marketplace brasileiro, transformando dados brutos em insights de negócio acionáveis.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 text-center">
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2">O Problema de Negócio</h3>
+                    <p class="text-gray-600">Os dados de vendas estavam dispersos em múltiplos arquivos CSV, sem uma estrutura consolidada, impedindo análises gerenciais eficientes e a tomada de decisões estratégicas baseadas em dados.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2">A Solução Proposta</h3>
+                    <p class="text-gray-600">Construir um pipeline ETL robusto inteiramente em MySQL para extrair, limpar, transformar e carregar os dados em um Data Warehouse otimizado, permitindo a geração de inteligência de negócio.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="methodology" class="scroll-mt-24 mb-16">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">Metodologia e Scripts SQL do Pipeline</h2>
+                <p class="text-lg text-gray-600 max-w-3xl mx-auto">Explore as fases do ETL e veja o código SQL exato utilizado no MySQL Workbench. Clique em cada etapa (E, T, L, A) para visualizar o script.</p>
+            </div>
+            
+            <div class="flex flex-col md:flex-row items-center justify-center space-y-4 md:space-y-0 md:space-x-4 lg:space-x-8 mb-8">
+                <div id="card-e" class="etl-card w-full md:w-1/5 bg-white p-4 rounded-xl shadow-md text-center cursor-pointer border border-transparent" onclick="showEtlPhase('E')">
+                    <h3 class="text-2xl font-bold text-blue-600 mb-1">E</h3>
+                    <p class="font-semibold text-gray-800 text-sm">Extração</p>
+                </div>
+                <div class="text-2xl font-bold text-gray-400">→</div>
+                <div id="card-t" class="etl-card w-full md:w-1/5 bg-white p-4 rounded-xl shadow-md text-center cursor-pointer border border-transparent" onclick="showEtlPhase('T')">
+                    <h3 class="text-2xl font-bold text-orange-500 mb-1">T</h3>
+                    <p class="font-semibold text-gray-800 text-sm">Transformação</p>
+                </div>
+                <div class="text-2xl font-bold text-gray-400">→</div>
+                <div id="card-l" class="etl-card w-full md:w-1/5 bg-white p-4 rounded-xl shadow-md text-center cursor-pointer border border-transparent" onclick="showEtlPhase('L')">
+                    <h3 class="text-2xl font-bold text-green-600 mb-1">L</h3>
+                    <p class="font-semibold text-gray-800 text-sm">Carga</p>
+                </div>
+                <div class="text-2xl font-bold text-gray-400">→</div>
+                <div id="card-a" class="etl-card w-full md:w-1/5 bg-white p-4 rounded-xl shadow-md text-center cursor-pointer border border-transparent" onclick="showEtlPhase('A')">
+                    <h3 class="text-2xl font-bold text-red-500 mb-1">A</h3>
+                    <p class="font-semibold text-gray-800 text-sm">Análise</p>
+                </div>
+            </div>
+            
+            <div id="etl-details-container" class="mt-8">
+                <div id="details-content" class="p-6 bg-white border border-gray-200 rounded-lg shadow-inner">
+                    <h4 id="details-title" class="font-bold text-xl mb-4 text-gray-800">Selecione uma fase do Pipeline acima para ver a descrição e o código SQL.</h4>
+                    <div id="details-description" class="mb-4 text-gray-700"></div>
+                    <pre id="details-code" class="sql-code hidden"></pre>
+                </div>
+            </div>
+
+            <div class="text-center mt-16">
+                <h3 class="text-2xl font-bold text-gray-800 mb-4">Modelo do Data Warehouse (Star Schema)</h3>
+                <p class="text-gray-600 max-w-2xl mx-auto mb-6">A fase de Carga (L) modela os dados no esquema estrela para otimizar consultas analíticas, com a tabela *fact\_orders* no centro e dimensões ao redor.</p>
+                <div class="flex flex-wrap justify-center items-center relative py-10 bg-white rounded-xl shadow-md">
+                    <!-- Dimensões -->
+                    <div class="w-1/2 md:w-1/4 p-2">
+                        <div class="bg-blue-100 border border-blue-400 p-3 rounded-lg font-semibold text-sm text-blue-800">DIM_CUSTOMERS</div>
+                    </div>
+                    <div class="w-1/2 md:w-1/4 p-2">
+                        <div class="bg-blue-100 border border-blue-400 p-3 rounded-lg font-semibold text-sm text-blue-800">DIM_PRODUCTS</div>
+                    </div>
+                    <div class="w-1/2 md:w-1/4 p-2">
+                        <div class="bg-blue-100 border border-blue-400 p-3 rounded-lg font-semibold text-sm text-blue-800">DIM_SELLERS</div>
+                    </div>
+                    <div class="w-1/2 md:w-1/4 p-2">
+                        <div class="bg-blue-100 border border-blue-400 p-3 rounded-lg font-semibold text-sm text-blue-800">DIM_DATE</div>
+                    </div>
+                    <!-- Fato -->
+                    <div class="w-full mt-8">
+                        <div class="bg-red-100 border-2 border-red-500 p-5 rounded-xl font-bold text-lg text-red-800 inline-block shadow-lg">FACT_ORDERS (FATO)</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="analysis" class="scroll-mt-24">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">Análises de Negócio Interativas</h2>
+                <p class="text-lg text-gray-600 max-w-3xl mx-auto">Explore os principais insights gerados a partir do Data Warehouse. Interaja com os gráficos para descobrir tendências e padrões.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2 text-center">Top 10 Produtos Mais Vendidos</h3>
+                    <p class="text-gray-600 text-center mb-4 text-sm">Identifica as categorias mais populares, orientando estratégias de estoque e marketing.</p>
+                    <div class="chart-container">
+                        <canvas id="topProductsChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2 text-center">Tempo Médio de Entrega por Estado</h3>
+                    <p class="text-gray-600 text-center mb-4 text-sm">Expõe a eficiência logística em diferentes regiões do país. Use os botões para reordenar.</p>
+                     <div class="text-center mb-4">
+                        <button id="sortDeliveryAsc" class="btn-sort px-4 py-2 text-sm font-medium rounded-md active">Mais Rápido</button>
+                        <button id="sortDeliveryDesc" class="btn-sort px-4 py-2 text-sm font-medium rounded-md">Mais Lento</button>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="deliveryTimeChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2 text-center">Top 20 Vendedores por Receita Total</h3>
+                    <p class="text-gray-600 text-center mb-4 text-sm">Destaca os vendedores mais importantes para o marketplace, baseando parcerias estratégicas.</p>
+                    <div class="chart-container">
+                        <canvas id="topSellersChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-md">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-2 text-center">Média de Avaliação por Categoria</h3>
+                    <p class="text-gray-600 text-center mb-4 text-sm">Mede a satisfação do cliente com os produtos, indicando oportunidades de melhoria.</p>
+                    <div class="chart-container">
+                        <canvas id="reviewScoreChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-white mt-16 border-t">
+        <div class="container mx-auto px-6 py-4 text-center text-gray-500">
+            <p>&copy; 2025 - Relatório Interativo do Projeto Final Integrador. Desenvolvido para fins educacionais.</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            
+            const chartData = {
+                topProducts: {
+                    labels: ['cama_mesa_banho', 'beleza_saude', 'esporte_lazer', 'moveis_decoracao', 'informatica_acessorios', 'utilidades_domesticas', 'relogios_presentes', 'telefonia', 'ferramentas_jardim', 'automotivo'],
+                    data: [11115, 9670, 8641, 8334, 7827, 6964, 5991, 4545, 4347, 4235]
+                },
+                deliveryTime: {
+                    labels: ['SP', 'MG', 'PR', 'SC', 'ES', 'RS', 'RJ', 'GO', 'DF', 'MS', 'BA', 'MT', 'PE', 'CE', 'PA', 'MA', 'RN', 'PI', 'AL', 'SE', 'PB', 'TO', 'AM', 'RO', 'AC', 'AP', 'RR'],
+                    data: [8, 11, 12, 13, 13, 14, 14, 15, 15, 16, 18, 19, 20, 21, 22, 23, 24, 24, 25, 25, 26, 26, 28, 29, 30, 31, 33]
+                },
+                topSellers: {
+                    labels: ['seller_6e8d...','seller_4a3b...','seller_da87...','seller_ea84...','seller_7a67...','seller_4869...','seller_1f50...','seller_ccc4...','seller_7c67...','seller_1025...','seller_9551...','seller_ce35...','seller_ed4b...','seller_d91b...','seller_b7d1...','seller_f8db...','seller_7e93...','seller_3d87...','seller_8b32...','seller_e6a6...'],
+                    data: [233457, 203337, 190484, 183655, 153099, 147935, 122967, 115286, 107982, 104238, 103939, 94998, 93318, 91522, 90810, 89332, 86023, 83141, 79247, 78582]
+                },
+                reviewScores: {
+                    labels: ['livros_interesse_geral', 'cds_dvds_musicais', 'fashion_bolsas_e_acessorios', 'malas_acessorios', 'livros_tecnicos', 'pcs', 'climatizacao', 'instrumentos_musicais', 'telefonia_fixa', 'moveis_decoracao', 'utilidades_domesticas', 'pc_gamer', 'fraldas_higiene', 'seguros_e_servicos', 'artigos_de_natal'],
+                    data: [4.44, 4.4, 4.28, 4.25, 4.24, 4.2, 4.18, 4.17, 4.15, 4.12, 4.1, 4.05, 3.9, 3.8, 3.5]
+                }
+            };
+            
+            const sqlScripts = {
+                'E': {
+                    title: 'Script de Extração: Criação do Schema Staging',
+                    description: 'O script 01_create_staging.sql cria o banco de dados temporário e as tabelas, definindo inicialmente todas as colunas como VARCHAR(255) para garantir a importação de todos os CSVs sem falhas de tipagem.',
+                    code: `
+CREATE DATABASE IF NOT EXISTS staging_ecommerce;
+USE staging_ecommerce;
+
+CREATE TABLE IF NOT EXISTS staging_orders (
+order_id VARCHAR(255),
+customer_id VARCHAR(255),
+order_status VARCHAR(255),
+-- ... demais colunas como VARCHAR
+);
+
+CREATE TABLE IF NOT EXISTS staging_customers (
+customer_id VARCHAR(255),
+customer_unique_id VARCHAR(255),
+-- ... demais colunas como VARCHAR
+);
+
+-- Script completo executa CREATE TABLE para as 7 tabelas staging.
+`
+                },
+                'T': {
+                    title: 'Script de Transformação: Limpeza, Tipagem e Enriquecimento',
+                    description: 'O script 02_transformations.sql aplica a limpeza e a conversão de tipos (VARCHAR para DATETIME, DECIMAL, INT), além de calcular a métrica de tempo de entrega e remover dados inconsistentes.',
+                    code: `
+USE staging_ecommerce;
+
+-- Conversão de tipos de data
+ALTER TABLE staging_orders
+MODIFY COLUMN order_purchase_timestamp DATETIME NULL,
+MODIFY COLUMN order_approved_at DATETIME NULL;
+
+-- Conversão de tipos numéricos
+ALTER TABLE staging_order_items
+MODIFY COLUMN price DECIMAL(10,2) NULL;
+
+-- Tratamento de nulos
+UPDATE staging_order_reviews
+SET review_comment_message = 'sem comentario'
+WHERE review_comment_message IS NULL OR TRIM(review_comment_message) = '';
+
+-- Remoção de pedidos cancelados
+DELETE FROM staging_orders WHERE order_status = 'canceled';
+
+-- Cálculo de métrica (Tempo de Entrega)
+ALTER TABLE staging_orders ADD COLUMN delivery_time_days INT NULL;
+UPDATE staging_orders s
+SET delivery_time_days = DATEDIFF(s.order_delivered_customer_date, s.order_purchase_timestamp);
+
+-- Remoção de duplicatas (exemplo para produtos)
+DELETE p1 FROM staging_products p1
+INNER JOIN (
+    SELECT product_id, MIN(ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY product_id)) as ROWID
+    FROM staging_products
+) dup ON p1.product_id = dup.product_id;
+`
+                },
+                'L': {
+                    title: 'Script de Carga: Criação do DW e População de Fatos/Dimensões',
+                    description: 'Os scripts 03_create_dw.sql e 04_load_dw.sql criam o modelo estrela (DW) e movem os dados limpos das tabelas staging para as tabelas finais de Fato e Dimensão.',
+                    code: `
+-- Criação do Data Warehouse
+CREATE DATABASE IF NOT EXISTS dw_ecommerce;
+USE dw_ecommerce;
+
+-- Criação da Dimensão Cliente (Exemplo)
+CREATE TABLE IF NOT EXISTS dim_customers (
+customer_id VARCHAR(255) PRIMARY KEY,
+customer_unique_id VARCHAR(255),
+customer_state VARCHAR(2)
+);
+-- ... Criação de dim_products, dim_sellers, dim_date
+
+-- Criação da Tabela Fato (fact_orders)
+CREATE TABLE IF NOT EXISTS fact_orders (
+order_id VARCHAR(255) PRIMARY KEY,
+date_id INT, customer_id VARCHAR(255), product_id VARCHAR(255),
+payment_value DECIMAL(10,2), delivery_time_days INT, review_score TINYINT,
+FOREIGN KEY (customer_id) REFERENCES dim_customers(customer_id)
+-- ... demais FKs
+);
+
+-- População da Dimensão Cliente
+INSERT INTO dw_ecommerce.dim_customers (customer_id, customer_unique_id, customer_state)
+SELECT DISTINCT customer_id, customer_unique_id, customer_state
+FROM staging_ecommerce.staging_customers;
+
+-- População da Tabela Fato
+INSERT INTO dw_ecommerce.fact_orders (order_id, date_id, customer_id, product_id, seller_id, payment_value, freight_value, delivery_time_days, review_score, quantity)
+SELECT o.order_id, DATE_FORMAT(o.order_purchase_timestamp, '%Y%m%d')+0 as date_id, o.customer_id, oi.product_id, oi.seller_id,
+(SELECT SUM(payment_value) FROM staging_ecommerce.staging_order_payments p WHERE p.order_id = o.order_id) as payment_value,
+oi.freight_value, o.delivery_time_days, r.review_score, oi.order_item_id
+FROM staging_ecommerce.staging_orders o
+JOIN staging_ecommerce.staging_order_items oi ON o.order_id = oi.order_id
+LEFT JOIN staging_ecommerce.staging_order_reviews r ON o.order_id = r.order_id
+GROUP BY o.order_id, oi.order_item_id;
+`
+                },
+                'A': {
+                    title: 'Script de Análise: Consultas de Negócio',
+                    description: 'O script 05_queries_analysis.sql utiliza o Data Warehouse final para responder às principais questões de negócio, gerando os insights apresentados nos gráficos.',
+                    code: `
+USE dw_ecommerce;
+
+-- 1) Top 10 Produtos Mais Vendidos
+SELECT p.product_category_name, COUNT(f.product_id) AS quantidade_vendida 
+FROM fact_orders f JOIN dim_products p ON f.product_id = p.product_id 
+GROUP BY p.product_category_name 
+ORDER BY quantidade_vendida DESC 
+LIMIT 10;
+
+-- 2) Tempo Médio de Entrega por Estado
+SELECT c.customer_state, AVG(f.delivery_time_days) AS tempo_medio_entrega 
+FROM fact_orders f JOIN dim_customers c ON f.customer_id = c.customer_id 
+WHERE f.delivery_time_days IS NOT NULL 
+GROUP BY c.customer_state 
+ORDER BY tempo_medio_entrega ASC;
+
+-- 3) Receita Total por Vendedor
+SELECT s.seller_id, s.seller_state, SUM(f.payment_value) AS receita_total
+FROM fact_orders f JOIN dim_sellers s ON f.seller_id = s.seller_id
+GROUP BY s.seller_id, s.seller_state 
+ORDER BY receita_total DESC 
+LIMIT 20;
+
+-- 4) Média de Avaliação por Categoria
+SELECT p.product_category_name, AVG(f.review_score) AS media_score
+FROM fact_orders f JOIN dim_products p ON f.product_id = p.product_id
+WHERE f.review_score IS NOT NULL
+GROUP BY p.product_category_name 
+ORDER BY media_score DESC;
+`
+                }
+            };
+
+            let deliveryTimeChartInstance;
+
+            const formatLabel = (label, maxLength = 16) => {
+                if (label.length > maxLength) {
+                    return label.substring(0, maxLength) + '...';
+                }
+                return label;
+            };
+
+            const showEtlPhase = (phase) => {
+                const data = sqlScripts[phase];
+                
+                document.getElementById('details-title').textContent = data.title;
+                document.getElementById('details-description').innerHTML = data.description;
+                document.getElementById('details-code').textContent = data.code.trim();
+                document.getElementById('details-code').classList.remove('hidden');
+
+                document.querySelectorAll('.etl-card').forEach(card => card.classList.remove('border-gray-900', 'shadow-xl'));
+                document.getElementById(`card-${phase}`).classList.add('border-gray-900', 'shadow-xl');
+            }
+
+
+            const createTopProductsChart = () => {
+                const ctx = document.getElementById('topProductsChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: chartData.topProducts.labels.map(l => formatLabel(l, 20)),
+                        datasets: [{
+                            label: 'Quantidade Vendida',
+                            data: chartData.topProducts.data,
+                            backgroundColor: '#c86a2d',
+                            borderColor: '#b05d26',
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    title: (tooltipItems) => chartData.topProducts.labels[tooltipItems[0].dataIndex]
+                                }
+                            }
+                        },
+                        scales: { x: { beginAtZero: true } }
+                    }
+                });
+            };
+
+            const createDeliveryTimeChart = (sortOrder = 'asc') => {
+                const ctx = document.getElementById('deliveryTimeChart').getContext('2d');
+                
+                let sortedData = [...chartData.deliveryTime.data];
+                let sortedLabels = [...chartData.deliveryTime.labels];
+                
+                let zipped = sortedLabels.map((label, i) => ({ label: label, data: sortedData[i] }));
+                zipped.sort((a, b) => sortOrder === 'asc' ? a.data - b.data : b.data - a.data);
+                
+                sortedLabels = zipped.map(item => item.label);
+                sortedData = zipped.map(item => item.data);
+
+                if (deliveryTimeChartInstance) {
+                    deliveryTimeChartInstance.destroy();
+                }
+
+                deliveryTimeChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: sortedLabels,
+                        datasets: [{
+                            label: 'Tempo Médio de Entrega (dias)',
+                            data: sortedData,
+                            backgroundColor: '#60a5fa',
+                            borderColor: '#3b82f6',
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: { y: { beginAtZero: true, title: { display: true, text: 'Dias' } } }
+                    }
+                });
+            };
+
+            const createTopSellersChart = () => {
+                const ctx = document.getElementById('topSellersChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: chartData.topSellers.labels.map(l => formatLabel(l, 10)),
+                        datasets: [{
+                            label: 'Receita Total (R$)',
+                            data: chartData.topSellers.data,
+                            backgroundColor: '#34d399',
+                            borderColor: '#10b981',
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { 
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    title: (tooltipItems) => chartData.topSellers.labels[tooltipItems[0].dataIndex]
+                                }
+                            }
+                        },
+                        scales: { x: { beginAtZero: true } }
+                    }
+                });
+            };
+
+            const createReviewScoreChart = () => {
+                const ctx = document.getElementById('reviewScoreChart').getContext('2d');
+                const backgroundColors = chartData.reviewScores.data.map(score => {
+                    if (score >= 4.2) return 'rgba(16, 185, 129, 0.7)';
+                    if (score >= 4.0) return 'rgba(251, 191, 36, 0.7)';
+                    return 'rgba(239, 68, 68, 0.7)';
+                });
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: chartData.reviewScores.labels.map(l => formatLabel(l, 20)),
+                        datasets: [{
+                            label: 'Média de Avaliação (1-5)',
+                            data: chartData.reviewScores.data,
+                            backgroundColor: backgroundColors
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { 
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    title: (tooltipItems) => chartData.reviewScores.labels[tooltipItems[0].dataIndex]
+                                }
+                            }
+                        },
+                        scales: { x: { beginAtZero: true, max: 5 } }
+                    }
+                });
+            };
+
+            createTopProductsChart();
+            createDeliveryTimeChart('asc');
+            createTopSellersChart();
+            createReviewScoreChart();
+
+            document.getElementById('sortDeliveryAsc').addEventListener('click', () => {
+                createDeliveryTimeChart('asc');
+                document.getElementById('sortDeliveryAsc').classList.add('active');
+                document.getElementById('sortDeliveryDesc').classList.remove('active');
+            });
+            document.getElementById('sortDeliveryDesc').addEventListener('click', () => {
+                createDeliveryTimeChart('desc');
+                document.getElementById('sortDeliveryDesc').classList.add('active');
+                document.getElementById('sortDeliveryAsc').classList.remove('active');
+            });
+
+            const sections = document.querySelectorAll('section');
+            const navLinks = document.querySelectorAll('.nav-link');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        navLinks.forEach(link => {
+                            link.classList.remove('active-link');
+                            if (link.getAttribute('href').substring(1) === entry.target.id) {
+                                link.classList.add('active-link');
+                            }
+                        });
+                    }
+                });
+            }, { rootMargin: '-50% 0px -50% 0px' });
+            sections.forEach(section => observer.observe(section));
+
+            document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+                anchor.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    document.querySelector(this.getAttribute('href')).scrollIntoView({
+                        behavior: 'smooth'
+                    });
+                });
+            });
+        });
+    </script>
+
+</body>
+</html>
